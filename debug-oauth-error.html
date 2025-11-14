@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>OAuth Error Debug</title>
+    <style>
+        body { font-family: system-ui, Arial, sans-serif; margin: 20px; }
+        .error { background: #f8d7da; border: 1px solid #f5c6cb; color: #721c24; padding: 15px; border-radius: 5px; margin: 10px 0; }
+        .info { background: #d1ecf1; border: 1px solid #bee5eb; color: #0c5460; padding: 15px; border-radius: 5px; margin: 10px 0; }
+        .debug { background: #f8f9fa; border: 1px solid #dee2e6; padding: 15px; border-radius: 5px; margin: 10px 0; }
+        pre { background: #f8f9fa; padding: 10px; border-radius: 3px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h1>🔍 OAuth Error Debug Information</h1>
+    
+    <div class="error">
+        <h2>❌ Current Error</h2>
+        <p><strong>Error:</strong> server_error (unexpected_failure)</p>
+        <p><strong>Message:</strong> Error getting user profile from external provider</p>
+        <p><strong>Cause:</strong> This is a server-side Supabase error when trying to fetch user data from Spotify</p>
+    </div>
+
+    <div class="info">
+        <h2>🔧 Possible Causes & Solutions</h2>
+        <ol>
+            <li><strong>Invalid Spotify Client Secret in Supabase</strong>
+                <ul>
+                    <li>Go to <a href="https://supabase.com/dashboard" target="_blank">Supabase Dashboard</a></li>
+                    <li>Navigate to Authentication → Providers → Spotify</li>
+                    <li>Verify the Client Secret matches your Spotify Developer Dashboard</li>
+                    <li>Re-save the configuration if needed</li>
+                </ul>
+            </li>
+            <li><strong>Incorrect Redirect URI in Spotify Dashboard</strong>
+                <ul>
+                    <li>Spotify Developer Dashboard → Your App → Redirect URIs</li>
+                    <li>Must include exactly: <code>https://kgikuwpfwzlzvwrtxxyj.supabase.co/auth/v1/callback</code></li>
+                    <li>Note: Use https://, not http://</li>
+                </ul>
+            </li>
+            <li><strong>Spotify API Rate Limits</strong>
+                <ul>
+                    <li>Wait a few minutes and try again</li>
+                    <li>Check if you've made too many recent requests</li>
+                </ul>
+            </li>
+            <li><strong>Supabase Service Issues</strong>
+                <ul>
+                    <li>Check <a href="https://status.supabase.com" target="_blank">Supabase Status</a></li>
+                    <li>Try again in a few minutes if there's an ongoing issue</li>
+                </ul>
+            </li>
+        </ol>
+    </div>
+
+    <div class="debug">
+        <h2>🐛 Debug Information</h2>
+        <p><strong>Current URL:</strong> <span id="current-url"></span></p>
+        <p><strong>URL Parameters:</strong></p>
+        <pre id="url-params"></pre>
+        <p><strong>Debug Log from localStorage:</strong></p>
+        <pre id="debug-log"></pre>
+    </div>
+
+    <div class="info">
+        <h2>🔧 Quick Fix Steps</h2>
+        <ol>
+            <li><strong>Check Supabase Spotify Provider:</strong>
+                <ul>
+                    <li>Dashboard → Authentication → Providers → Spotify</li>
+                    <li>Verify Client ID and Secret are correct</li>
+                    <li>Ensure "Enable" is checked</li>
+                </ul>
+            </li>
+            <li><strong>Check Spotify Redirect URIs:</strong>
+                <ul>
+                    <li>Must include: <code>https://kgikuwpfwzlzvwrtxxyj.supabase.co/auth/v1/callback</code></li>
+                    <li>No trailing slashes</li>
+                    <li>Exact match required</li>
+                </ul>
+            </li>
+            <li><strong>Test Again:</strong>
+                <ul>
+                    <li>Clear browser cookies for localhost and supabase.co</li>
+                    <li>Try in incognito/private window</li>
+                    <li>Wait 2-3 minutes between attempts</li>
+                </ul>
+            </li>
+        </ol>
+    </div>
+
+    <script>
+        // Display current URL and parameters
+        document.getElementById('current-url').textContent = window.location.href;
+        
+        const params = new URLSearchParams(window.location.search + window.location.hash.substring(1).replace('#', '&'));
+        const paramObj = {};
+        for (const [key, value] of params.entries()) {
+            paramObj[key] = value;
+        }
+        document.getElementById('url-params').textContent = JSON.stringify(paramObj, null, 2);
+        
+        // Show debug log from localStorage
+        try {
+            const debugLog = localStorage.getItem('oauth_debug_log');
+            if (debugLog) {
+                document.getElementById('debug-log').textContent = debugLog;
+            } else {
+                document.getElementById('debug-log').textContent = 'No debug log found in localStorage';
+            }
+        } catch (e) {
+            document.getElementById('debug-log').textContent = 'Error reading debug log: ' + e.message;
+        }
+    </script>
+</body>
+</html>

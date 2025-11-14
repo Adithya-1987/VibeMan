@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test OAuth Callback</title>
+</head>
+<body>
+    <h1>Testing OAuth Callback Configuration</h1>
+    <div id="result"></div>
+    
+    <script type="module">
+        import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+        // Same configuration logic as spotify-auth-success.html
+        const getSupabaseConfig = () => {
+          // For localhost development, use the known configuration
+          if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+            return {
+              url: 'https://kgikuwpfwzlzvwrtxxyj.supabase.co',
+              anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtnaWt1d3Bmd3psenZ3cnR4eHlqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEzODM0NDEsImV4cCI6MjA3Njk1OTQ0MX0.lWB_cf0NoaGR5zY8rBJfzOtGlZS2tiop25C3bKgy2tY'
+            };
+          }
+          
+          // Fallback to default configuration
+          return {
+            url: 'https://kgikuwpfwzlzvwrtxxyj.supabase.co',
+            anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtnaWt1d3Bmd3psenZ3cnR4eHlqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEzODM0NDEsImV4cCI6MjA3Njk1OTQ0MX0.lWB_cf0NoaGR5zY8rBJfzOtGlZS2tiop25C3bKgy2tY'
+          };
+        };
+
+        const config = getSupabaseConfig();
+        const resultEl = document.getElementById('result');
+        
+        try {
+            const supabase = createClient(config.url, config.anonKey);
+            resultEl.innerHTML = `
+                <h2>✅ Supabase Client Created Successfully</h2>
+                <p><strong>URL:</strong> ${config.url}</p>
+                <p><strong>Key Length:</strong> ${config.anonKey.length} characters</p>
+                <p><strong>Client:</strong> ${supabase ? 'Created' : 'Failed'}</p>
+                <p><strong>Auth Method Available:</strong> ${typeof supabase.auth.getSessionFromUrl === 'function' ? '✅ Yes' : '❌ No'}</p>
+            `;
+        } catch (error) {
+            resultEl.innerHTML = `
+                <h2>❌ Error Creating Supabase Client</h2>
+                <p><strong>Error:</strong> ${error.message}</p>
+                <p><strong>URL:</strong> ${config.url}</p>
+                <p><strong>Key Length:</strong> ${config.anonKey.length} characters</p>
+            `;
+        }
+    </script>
+</body>
+</html>

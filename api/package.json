@@ -1,0 +1,30 @@
+{
+  "name": "spotify-oauth-exchange",
+  "version": "1.0.0",
+  "description": "Serverless Spotify OAuth exchange fallback for Supabase",
+  "main": "spotify-exchange.js",
+  "scripts": {
+    "start": "node spotify-exchange.js",
+    "dev": "nodemon spotify-exchange.js",
+    "test": "node test-exchange.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "node-fetch": "^2.6.7"
+  },
+  "devDependencies": {
+    "nodemon": "^2.0.20"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "keywords": [
+    "spotify",
+    "oauth",
+    "supabase",
+    "serverless"
+  ],
+  "author": "VibeMan",
+  "license": "MIT"
+}

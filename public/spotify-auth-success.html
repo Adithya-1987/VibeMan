@@ -1,0 +1,583 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Auth finalize</title>
+  <style>
+    body { 
+      font-family: system-ui, Arial, sans-serif; 
+      margin: 24px; 
+      color: #111; 
+      background: #f5f5f5; 
+    }
+    .notice { 
+      margin-top: 18px; 
+      padding: 12px; 
+      border-radius: 8px; 
+      background: #fff3cd; 
+      border: 1px solid #ffeaa7; 
+    }
+    .error { 
+      background: #f8d7da; 
+      border: 1px solid #f5c6cb; 
+      color: #721c24; 
+    }
+    .success { 
+      background: #d4edda; 
+      border: 1px solid #c3e6cb; 
+      color: #155724; 
+    }
+    pre { 
+      margin-top: 8px; 
+      color: #b00; 
+      background: #f8f9fa; 
+      padding: 8px; 
+      border-radius: 4px; 
+      overflow-x: auto; 
+      font-size: 12px; 
+    }
+    .debug-info { 
+      margin-top: 16px; 
+      font-size: 12px; 
+      color: #666; 
+    }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <h2>🎵 Finalizing Spotify login...</h2>
+    <div id="status" class="notice">Please wait — completing authentication with Spotify and Supabase.</div>
+    <div id="debug" class="debug-info"></div>
+  </div>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+    // Get Supabase configuration - handle both development and production
+    const getSupabaseConfig = () => {
+      // For localhost development, use the known configuration
+      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        return {
+          url: 'https://kgikuwpfwzlzvwrtxxyj.supabase.co',
+          anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtnaWt1d3Bmd3psenZ3cnR4eHlqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEzODM0NDEsImV4cCI6MjA3Njk1OTQ0MX0.lWB_cf0NoaGR5zY8rBJfzOtGlZS2tiop25C3bKgy2tY'
+        };
+      }
+      
+      // Try to get from window (if injected by server)
+      if (window.SUPABASE_CONFIG) {
+        return {
+          url: window.SUPABASE_CONFIG.url,
+          anonKey: window.SUPABASE_CONFIG.anonKey
+        };
+      }
+      
+      // Try Vite env variables (development)
+      if (import.meta.env?.VITE_SUPABASE_URL && import.meta.env?.VITE_SUPABASE_ANON_KEY) {
+        return {
+          url: import.meta.env.VITE_SUPABASE_URL,
+          anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY
+        };
+      }
+      
+      // Fallback to default configuration
+      return {
+        url: 'https://kgikuwpfwzlzvwrtxxyj.supabase.co',
+        anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtnaWt1d3Bmd3psenZ3cnR4eHlqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEzODM0NDEsImV4cCI6MjA3Njk1OTQ0MX0.lWB_cf0NoaGR5zY8rBJfzOtGlZS2tiop25C3bKgy2tY'
+      };
+    };
+
+    const config = getSupabaseConfig();
+    const SUPABASE_URL = config.url;
+    const SUPABASE_ANON = config.anonKey;
+    const MAX_RETRIES = 2;
+
+    const statusEl = document.getElementById('status');
+    const debugEl = document.getElementById('debug');
+
+    function log(...args) {
+      const timestamp = new Date().toISOString();
+      const message = `[${timestamp}] [oauth-callback] ${args.join(' ')}`;
+      console.debug(message);
+      
+      // Also log with different levels for visibility
+      console.log('🔵 OAUTH DEBUG:', message);
+      
+      // Show debug info in dev mode
+      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        debugEl.innerHTML += message + '<br>';
+      }
+      
+      // Store in localStorage for diagnostics
+      try {
+        const prev = localStorage.getItem('oauth_debug_log') || '';
+        const newLog = prev + '\n' + message;
+        localStorage.setItem('oauth_debug_log', newLog);
+        
+        // Keep log size manageable
+        if (newLog.length > 10000) {
+          localStorage.setItem('oauth_debug_log', newLog.slice(-5000));
+        }
+      } catch (e) { 
+        console.warn('Could not store debug log:', e);
+      }
+    }
+
+    // Log the configuration being used
+    console.log('🟢 OAUTH CONFIG START =================');
+    log('Using Supabase URL:', SUPABASE_URL);
+    log('Supabase URL type:', SUPABASE_URL.startsWith('https://') ? 'HTTPS' : SUPABASE_URL.startsWith('http://') ? 'HTTP' : 'INVALID');
+    log('Supabase URL length:', SUPABASE_URL ? SUPABASE_URL.length : 0);
+    log('Supabase Anon Key length:', SUPABASE_ANON ? SUPABASE_ANON.length : 0);
+    log('Current hostname:', window.location.hostname);
+    log('Current origin:', window.location.origin);
+    console.log('🟢 OAUTH CONFIG END ===================');
+
+    function showError(title, message, details, isError = true) {
+      statusEl.className = isError ? 'notice error' : 'notice success';
+      statusEl.innerHTML = `<strong>${title}</strong><div>${message}</div>`;
+      if (details) {
+        statusEl.innerHTML += `<pre>${details}</pre>`;
+      }
+    }
+
+    function showSuccess(title, message) {
+      statusEl.className = 'notice success';
+      statusEl.innerHTML = `<strong>${title}</strong><div>${message}</div>`;
+    }
+
+    async function finalizeAuth() {
+      try {
+        console.log('🟡 OAUTH FLOW START ===================');
+        log('Starting OAuth finalization');
+        log('Supabase URL:', SUPABASE_URL ? 'configured' : 'missing');
+        log('Supabase Anon Key:', SUPABASE_ANON ? 'configured' : 'missing');
+
+        // Validate Supabase URL format
+        if (!SUPABASE_URL || !SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.startsWith('http://')) {
+          console.log('🔴 OAUTH URL VALIDATION FAILED');
+          showError(
+            'Configuration error', 
+            'Invalid Supabase URL format.',
+            `Supabase URL must be a valid HTTP or HTTPS URL.\nCurrent URL: ${SUPABASE_URL || 'undefined'}\n\nPlease check your .env file and ensure VITE_SUPABASE_URL is set correctly.`
+          );
+          return;
+        }
+
+        if (!SUPABASE_ANON || SUPABASE_ANON.length < 50) {
+          console.log('🔴 OAUTH KEY VALIDATION FAILED');
+          showError(
+            'Configuration error', 
+            'Invalid Supabase anonymous key.', 
+            `Supabase anonymous key appears to be missing or invalid.\nKey length: ${SUPABASE_ANON ? SUPABASE_ANON.length : 0} characters\n\nPlease check your .env file and ensure VITE_SUPABASE_ANON_KEY is set correctly.`
+          );
+          return;
+        }
+
+        console.log('🟢 OAUTH CONFIG VALIDATION PASSED');
+        log('Configuration validation passed');
+
+        console.log('🟡 CREATING SUPABASE CLIENT...');
+        const supabase = createClient(SUPABASE_URL, SUPABASE_ANON, {
+          auth: { 
+            persistSession: true, 
+            autoRefreshToken: true,
+            detectSessionInUrl: true
+          }
+        });
+
+        console.log('✅ SUPABASE CLIENT CREATED SUCCESSFULLY');
+        log('Supabase client created');
+        console.log('🔍 CLIENT DETAILS:', {
+          url: supabase.supabaseUrl,
+          hasAuth: !!supabase.auth,
+          authMethods: Object.getOwnPropertyNames(supabase.auth).filter(name => typeof supabase.auth[name] === 'function')
+        });
+
+        // Parse URL parameters (both query string and hash fragment)
+        console.log('🟡 PARSING URL PARAMETERS...');
+        const queryString = window.location.search;
+        const hashString = window.location.hash.substring(1);
+        const fullParams = queryString + (queryString && hashString ? '&' : '') + hashString;
+        const params = new URLSearchParams(fullParams);
+
+        console.log('🔍 URL ANALYSIS:');
+        console.log('  Full URL:', window.location.href);
+        console.log('  Query string:', queryString);
+        console.log('  Hash fragment:', hashString);
+        console.log('  Combined params:', fullParams);
+        console.log('  Parsed params object:', Object.fromEntries(params.entries()));
+        
+        log('Full URL:', window.location.href);
+        log('Query string:', queryString);
+        log('Hash fragment:', hashString);
+        log('URL params:', Object.fromEntries(params.entries()));
+
+        // Check for OAuth errors in URL
+        console.log('🔍 CHECKING FOR OAUTH ERRORS...');
+        if (params.has('error')) {
+          const error = params.get('error');
+          const errorCode = params.get('error_code') || '';
+          const errorDesc = decodeURIComponent(params.get('error_description') || '');
+          const state = params.get('state') || '';
+          
+          console.log('🔴 OAUTH ERROR DETECTED:');
+          console.log('  Error type:', error);
+          console.log('  Error code:', errorCode);
+          console.log('  Error description:', errorDesc);
+          console.log('  State parameter:', state);
+          
+          log('OAuth error detected:', { error, errorCode, errorDesc, state });
+
+          // Provide targeted remediation messages for common errors
+          if (error === 'redirect_uri_mismatch') {
+            showError(
+              'OAuth Error: Redirect URI Mismatch',
+              'The redirect URI in your Spotify app doesn\'t match what Supabase sent.',
+              `Please add this exact URL to your Spotify Developer Dashboard Redirect URIs:\n${SUPABASE_URL}/auth/v1/callback\n\nSpotify error: ${errorDesc}\nState: ${state}`
+            );
+          } else if (error === 'access_denied') {
+            showError(
+              'Access Denied',
+              'You cancelled the Spotify authorization or the app was denied access.',
+              `Please try again and ensure you authorize the application.\n\nError: ${errorDesc}`
+            );
+          } else if (error === 'server_error' || error === 'temporary_failure') {
+            const troubleshootingSteps = `
+SERVER_ERROR TROUBLEUBLESHOOTING:
+=================================
+
+1. CHECK SPOTIFY PROVIDER CONFIGURATION:
+   • Go to Supabase Dashboard → Authentication → Providers → Spotify
+   • Verify Client ID matches Spotify Developer Dashboard
+   • Verify Client Secret is correct (re-enter if unsure)
+   • Ensure "Enable" checkbox is checked
+   • Click "Save" even if values look correct
+
+2. CHECK SPOTIFY DEVELOPER DASHBOARD:
+   • Visit https://developer.spotify.com/dashboard
+   • Select your application
+   • Check Redirect URIs includes exactly: ${SUPABASE_URL}/auth/v1/callback
+   • Use https:// (not http://)
+   • No trailing slashes
+
+3. RATE LIMITS & TEMPORARY ISSUES:
+   • Wait 2-3 minutes and try again
+   • Clear browser cookies for localhost and supabase.co
+   • Try in incognito/private window
+   • Check Spotify API status: https://status.spotify.dev
+
+4. SUPABASE SERVICE ISSUES:
+   • Check Supabase status: https://status.supabase.com
+   • Review Supabase Auth logs for detailed error information
+
+Error details: ${error} (${errorCode})
+Description: ${errorDesc}
+State: ${state}
+
+Debug log available in localStorage as 'oauth_debug_log'
+            `;
+            
+            showError(
+              'Spotify Server Error',
+              'Spotify or Supabase experienced a temporary issue.',
+              troubleshootingSteps
+            );
+          } else {
+            showError(
+              'Spotify OAuth Error',
+              `Spotify returned an error: ${error}`,
+              `Error code: ${errorCode}\nDescription: ${errorDesc}\nState: ${state}\n\nSee troubleshooting steps above.`
+            );
+          }
+          return;
+        }
+
+        // Check for authorization code OR completed session tokens
+        console.log('🔍 CHECKING FOR AUTHORIZATION CODE OR SESSION...');
+        const code = params.get('code');
+        const accessToken = params.get('access_token');
+        const state = params.get('state');
+        
+        console.log('🔍 AUTH ANALYSIS:');
+        console.log('  Has code:', !!code);
+        console.log('  Has access_token:', !!accessToken);
+        console.log('  Code length:', code ? code.length : 0);
+        console.log('  Access token length:', accessToken ? accessToken.length : 0);
+        console.log('  State parameter:', state || 'none');
+        
+        // If we have access_token, we have a completed session
+        if (accessToken && !code) {
+          console.log('✅ COMPLETED SESSION DETECTED!');
+          console.log('🟢 OAUTH FLOW ALREADY COMPLETED - SUPABASE HANDLED EVERYTHING');
+          
+          // Extract user info from the access token (it's a JWT)
+          let userInfo = null;
+          try {
+            const tokenParts = accessToken.split('.');
+            if (tokenParts.length === 3) {
+              const payload = JSON.parse(atob(tokenParts[1]));
+              userInfo = payload.user_metadata;
+              console.log('🔍 USER INFO FROM TOKEN:', userInfo);
+            }
+          } catch (e) {
+            console.log('⚠️ Could not parse user info from token:', e.message);
+          }
+          
+          showSuccess('Login Successful!', `Welcome ${userInfo?.full_name || userInfo?.email || 'back'}! Redirecting to home page...`);
+          
+          // Store the session and redirect
+          setTimeout(() => {
+            console.log('🟢 REDIRECTING TO HOME PAGE...');
+            window.location.href = '/';
+          }, 1500);
+          
+          return;
+        }
+        
+        if (!code) {
+          console.log('🔴 NO AUTHORIZATION CODE FOUND');
+          showError(
+            'Missing Authorization Code',
+            'No authorization code was received from Spotify.',
+            `URL parameters: ${fullParams || 'none'}\n\nThis usually means the OAuth flow was interrupted or the redirect URI is incorrect.`
+          );
+          return;
+        }
+
+        console.log('✅ AUTHORIZATION CODE FOUND');
+        log('Authorization code found, length:', code.length);
+        log('State parameter:', state || 'none');
+
+        // Attempt to finalize the session with retry logic
+        console.log('🟡 STARTING SESSION FINALIZATION WITH RETRY LOGIC...');
+        let attempt = 0;
+        let lastError = null;
+
+        for (; attempt <= MAX_RETRIES; attempt++) {
+          try {
+            console.log(`🔄 ATTEMPT ${attempt + 1}/${MAX_RETRIES + 1}:`);
+            statusEl.innerHTML = `<strong>Finalizing login...</strong><div>Attempt ${attempt + 1} of ${MAX_RETRIES + 1}</div>`;
+            
+            log(`Attempt ${attempt + 1}: Calling getSessionFromUrl`);
+            console.log('🟡 CALLING getSessionFromUrl...');
+            
+            const { data, error } = await supabase.auth.getSessionFromUrl({ storeSession: true });
+            
+            console.log('🔍 getSessionFromUrl RESPONSE:');
+            console.log('  Has data:', !!data);
+            console.log('  Has error:', !!error);
+            console.log('  Data keys:', data ? Object.keys(data) : 'none');
+            console.log('  Error details:', error ? error.message : 'none');
+            
+            if (error) {
+              console.log('🔴 SESSION ERROR:', error);
+              throw error;
+            }
+            
+            if (!data?.session) {
+              console.log('🔴 NO SESSION RETURNED');
+              throw new Error('No session returned from getSessionFromUrl');
+            }
+            
+            console.log('✅ SESSION CREATED SUCCESSFULLY');
+            console.log('🔍 SESSION DETAILS:');
+            console.log('  Has session:', !!data.session);
+            console.log('  Has user:', !!data.session?.user);
+            console.log('  User email:', data.session?.user?.email || 'none');
+            console.log('  User ID:', data.session?.user?.id || 'none');
+            console.log('  Access token exists:', !!data.session?.access_token);
+            console.log('  Provider:', data.session?.app_metadata?.provider || 'none');
+            
+            log('Session established successfully');
+            log('User:', data.session.user.email);
+            log('Provider:', data.session.app_metadata?.provider || 'unknown');
+            
+            // Success! Show success message and redirect
+            console.log('🟢 OAUTH FLOW SUCCESSFUL!');
+            showSuccess('Login Successful!', 'Redirecting to home page...');
+            
+            // Redirect to home page after successful login
+            setTimeout(() => {
+              console.log('🟢 REDIRECTING TO HOME PAGE...');
+              window.location.href = '/';
+            }, 1000);
+            
+            return;
+            
+          } catch (err) {
+            console.log(`🔴 ATTEMPT ${attempt + 1} FAILED:`, err);
+            console.log('🔍 ERROR DETAILS:', {
+              message: err.message,
+              stack: err.stack,
+              name: err.name
+            });
+            lastError = err;
+            log(`Attempt ${attempt + 1} failed:`, err.message || err);
+            
+            // For transient errors, retry with backoff
+            if (attempt < MAX_RETRIES) {
+              const backoffMs = 1000 * Math.pow(2, attempt);
+              console.log(`🔄 RETRYING IN ${backoffMs}ms...`);
+              log(`Retrying in ${backoffMs}ms...`);
+              statusEl.innerHTML = `<strong>Retrying...</strong><div>Attempt ${attempt + 2} of ${MAX_RETRIES + 1} (in ${backoffMs/1000}s)</div>`;
+              await new Promise(resolve => setTimeout(resolve, backoffMs));
+              continue;
+            }
+            
+            // If we've exhausted retries, break and show error
+            console.log('🔴 ALL RETRIES EXHAUSTED');
+            break;
+          }
+        }
+
+        // If we get here, all attempts failed
+        console.log('🔴 OAUTH FLOW FAILED AFTER ALL RETRIES');
+        console.log('🔍 FINAL ERROR:', lastError);
+        
+        // Check if this is a server_error and try serverless fallback
+        const urlParams = new URLSearchParams(window.location.search + window.location.hash.substring(1).replace('#', '&'));
+        const oauthError = urlParams.get('error');
+        const errorDesc = urlParams.get('error_description');
+        
+        if (oauthError === 'server_error' && errorDesc && errorDesc.includes('Error getting user profile from external provider')) {
+            console.log('🔄 ATTEMPTING SERVERLESS FALLBACK...');
+            return attemptServerlessFallback(urlParams);
+        }
+        
+        showError(
+          'Login Finalization Failed',
+          'Unable to complete Spotify login after multiple attempts.',
+          `This may be due to:\n• Invalid Spotify provider configuration in Supabase\n• Redirect URI mismatch in Spotify Developer Dashboard\n• Temporary service issues\n\nTechnical details: ${lastError?.message || 'Unknown error'}\n\nPlease check the troubleshooting steps above and try again.`
+        );
+        
+      } catch (err) {
+        console.log('🔴 UNEXPECTED OAUTH ERROR:', err);
+        console.log('🔍 UNEXPECTED ERROR DETAILS:', {
+          message: err.message,
+          stack: err.stack,
+          name: err.name
+        });
+        
+        showError(
+          'Unexpected Error',
+          'An unexpected error occurred while finalizing login.',
+          `Error: ${err.message || String(err)}\n\nPlease refresh the page and try again.`
+        );
+        console.error('OAuth callback unexpected error:', err);
+      }
+    }
+
+    // Serverless fallback function
+    async function attemptServerlessFallback(urlParams) {
+      console.log('🔄 Starting serverless fallback...');
+      statusEl.innerHTML = `<strong>Attempting alternative login method...</strong><div>Please wait while we try a different approach.</div>`;
+      
+      const code = urlParams.get('code');
+      const state = urlParams.get('state');
+      
+      if (!code) {
+        console.log('🔴 No authorization code for fallback');
+        showError(
+          'Fallback Failed',
+          'No authorization code available for alternative login method.',
+          'Please try logging in again from the beginning.'
+        );
+        return;
+      }
+      
+      try {
+        console.log('🔄 Calling serverless exchange endpoint...');
+        
+        // Try the local serverless endpoint first
+        let exchangeUrl = 'http://localhost:3001/exchange';
+        
+        // Then try production endpoints
+        const fallbackUrls = [
+          '/.netlify/functions/spotify-exchange',
+          '/api/spotify/exchange'
+        ];
+        
+        let response = null;
+        let lastError = null;
+        
+        // Try local development first
+        try {
+          response = await fetch(exchangeUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ code, state })
+          });
+        } catch (err) {
+          console.log('⚠️ Local serverless endpoint not available, trying fallbacks...');
+          lastError = err;
+          
+          // Try fallback URLs
+          for (const fallbackUrl of fallbackUrls) {
+            try {
+              exchangeUrl = fallbackUrl;
+              response = await fetch(exchangeUrl, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ code, state })
+              });
+              break;
+            } catch (fallbackErr) {
+              console.log(`⚠️ Fallback ${fallbackUrl} not available:`, fallbackErr.message);
+              lastError = fallbackErr;
+            }
+          }
+        }
+        
+        if (!response) {
+          throw new Error(`Serverless fallback not available: ${lastError.message}`);
+        }
+        
+        const data = await response.json();
+        console.log('🔍 Serverless response:', data);
+        
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || `Serverless fallback failed: ${response.status}`);
+        }
+        
+        console.log('✅ Serverless fallback successful!');
+        console.log('👤 User profile:', data.profile);
+        
+        // Store the session if available
+        if (data.supabase_session) {
+          console.log('🔐 Storing Supabase session from serverless...');
+          // Use the session from serverless
+          localStorage.setItem('supabase.auth.token', JSON.stringify(data.supabase_session));
+        }
+        
+        // Show success message
+        showSuccess(
+          'Login Successful!', 
+          `Welcome ${data.profile.display_name}! Redirecting to home page...`
+        );
+        
+        // Redirect to home page
+        setTimeout(() => {
+          console.log('🟢 REDIRECTING TO HOME PAGE...');
+          window.location.href = '/';
+        }, 1500);
+        
+      } catch (fallbackError) {
+        console.log('🔴 Serverless fallback failed:', fallbackError);
+        
+        showError(
+          'All Login Methods Failed',
+          'Both the primary and fallback login methods failed.',
+          `Serverless fallback error: ${fallbackError.message}\n\nThis may indicate:\n• Serverless endpoint not deployed\n• Spotify provider configuration issues\n• Network connectivity problems\n\nPlease contact support or try again later.`
+        );
+      }
+    }
+
+    // Start the finalization process
+    finalizeAuth();
+  </script>
+</body>
+</html>

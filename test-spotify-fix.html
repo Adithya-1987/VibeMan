@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Spotify OAuth Fix</title>
+    <style>
+        body { font-family: system-ui, Arial, sans-serif; margin: 20px; }
+        .status { padding: 15px; margin: 10px 0; border-radius: 5px; }
+        .success { background: #d4edda; border: 1px solid #c3e6cb; color: #155724; }
+        .error { background: #f8d7da; border: 1px solid #f5c6cb; color: #721c24; }
+        .info { background: #d1ecf1; border: 1px solid #bee5eb; color: #0c5460; }
+        button { padding: 10px 20px; margin: 5px; border: none; border-radius: 5px; cursor: pointer; }
+        .btn-primary { background: #007bff; color: white; }
+        .btn-secondary { background: #6c757d; color: white; }
+        pre { background: #f8f9fa; padding: 10px; border-radius: 3px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h1>🧪 Spotify OAuth Fix Test</h1>
+    
+    <div class="info">
+        <h2>📋 Testing Checklist</h2>
+        <p>Use this page to verify your Spotify OAuth fixes are working:</p>
+        <ol>
+            <li>Click "Test Spotify Provider Configuration" below</li>
+            <li>If successful, click "Test OAuth Flow"</li>
+            <li>Complete the Spotify authorization</li>
+            <li>Check results</li>
+        </ol>
+    </div>
+
+    <div id="results"></div>
+    
+    <div style="margin: 20px 0;">
+        <button class="btn-primary" onclick="testSpotifyProvider()">Test Spotify Provider Configuration</button>
+        <button class="btn-primary" onclick="testOAuthFlow()">Test OAuth Flow</button>
+        <button class="btn-secondary" onclick="clearResults()">Clear Results</button>
+    </div>
+
+    <div class="info">
+        <h2>🔧 If Tests Fail</h2>
+        <p>Follow the steps in <code>QUICK_FIX_CHECKLIST.md</code></p>
+        <p>Common issues:</p>
+        <ul>
+            <li>Client Secret incorrect in Supabase</li>
+            <li>Redirect URI doesn't match exactly</li>
+            <li>Spotify provider not enabled</li>
+            <li>Rate limiting (wait 2-3 minutes)</li>
+        </ul>
+    </div>
+
+    <script type="module">
+        import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+        const supabaseUrl = 'https://kgikuwpfwzlzvwrtxxyj.supabase.co';
+        const supabaseAnon = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtnaWt1d3Bmd3psenZ3cnR4eHlqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEzODM0NDEsImV4cCI6MjA3Njk1OTQ0MX0.lWB_cf0NoaGR5zY8rBJfzOtGlZS2tiop25C3bKgy2tY';
+        const supabase = createClient(supabaseUrl, supabaseAnon);
+
+        window.testSpotifyProvider = async () => {
+            const results = document.getElementById('results');
+            results.innerHTML = '<div class="status info">Testing Spotify provider configuration...</div>';
+            
+            try {
+                const { data, error } = await supabase.auth.signInWithOAuth({
+                    provider: 'spotify',
+                    options: {
+                        skipBrowserRedirect: true
+                    }
+                });
+
+                if (error) {
+                    if (error.message.includes('provider is not enabled')) {
+                        results.innerHTML = `
+                            <div class="status error">
+                                <h3>❌ Spotify Provider Not Enabled</h3>
+                                <p><strong>Fix:</strong> Go to Supabase Dashboard → Authentication → Providers → Spotify → Enable</p>
+                                <pre>Error: ${error.message}</pre>
+                            </div>
+                        `;
+                    } else if (error.message.includes('Invalid provider')) {
+                        results.innerHTML = `
+                            <div class="status error">
+                                <h3>❌ Invalid Provider Configuration</h3>
+                                <p><strong>Fix:</strong> Check Spotify Client ID and Secret in Supabase Dashboard</p>
+                                <pre>Error: ${error.message}</pre>
+                            </div>
+                        `;
+                    } else {
+                        results.innerHTML = `
+                            <div class="status error">
+                                <h3>❌ Provider Configuration Error</h3>
+                                <pre>Error: ${error.message}</pre>
+                            </div>
+                        `;
+                    }
+                } else {
+                    results.innerHTML = `
+                        <div class="status success">
+                            <h3>✅ Spotify Provider Configured Successfully</h3>
+                            <p><strong>OAuth URL Generated:</strong></p>
+                            <pre>${data.url}</pre>
+                            <p>Provider is ready for OAuth flow!</p>
+                        </div>
+                    `;
+                }
+            } catch (err) {
+                results.innerHTML = `
+                    <div class="status error">
+                        <h3>❌ Unexpected Error</h3>
+                        <pre>${err.message}</pre>
+                    </div>
+                `;
+            }
+        };
+
+        window.testOAuthFlow = async () => {
+            const results = document.getElementById('results');
+            results.innerHTML = '<div class="status info">Initiating OAuth flow...</div>';
+            
+            try {
+                const { data, error } = await supabase.auth.signInWithOAuth({
+                    provider: 'spotify',
+                    options: {
+                        redirectTo: `${window.location.origin}/spotify-auth-success.html`,
+                        scopes: 'user-read-email user-read-private user-library-read user-read-recently-played'
+                    }
+                });
+
+                if (error) {
+                    results.innerHTML = `
+                        <div class="status error">
+                            <h3>❌ OAuth Flow Error</h3>
+                            <pre>${error.message}</pre>
+                        </div>
+                    `;
+                } else {
+                    results.innerHTML = `
+                        <div class="status success">
+                            <h3>✅ OAuth Flow Initiated</h3>
+                            <p>Redirecting to Spotify for authorization...</p>
+                            <p>If not redirected automatically, click:</p>
+                            <a href="${data.url}" target="_blank">${data.url}</a>
+                        </div>
+                    `;
+                    // Redirect after a short delay
+                    setTimeout(() => {
+                        window.location.href = data.url;
+                    }, 2000);
+                }
+            } catch (err) {
+                results.innerHTML = `
+                    <div class="status error">
+                        <h3>❌ OAuth Flow Error</h3>
+                        <pre>${err.message}</pre>
+                    </div>
+                `;
+            }
+        };
+
+        window.clearResults = () => {
+            document.getElementById('results').innerHTML = '';
+        };
+    </script>
+</body>
+</html>
